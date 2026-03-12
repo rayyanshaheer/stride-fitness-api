@@ -1,0 +1,367 @@
+// Stride Fitness API — Prisma Schema
+// Connects to Supabase PostgreSQL
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Users ──────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  email         String    @unique @db.VarChar(255)
+  role          String    @db.VarChar(10) // 'client' | 'coach'
+  fullName      String?   @map("full_name") @db.VarChar(255)
+  avatarUrl     String?   @map("avatar_url")
+  dateOfBirth   DateTime? @map("date_of_birth") @db.Date
+  gender        String?   @db.VarChar(10)
+  country       String?   @db.VarChar(100)
+  city          String?   @db.VarChar(100)
+  gymTravelTime Int?      @map("gym_travel_time")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  // Relations
+  clientProfile  ClientProfile?
+  coachProfile   CoachProfile?
+  dailyLogs      DailyLog[]
+  progressPhotos ProgressPhoto[]
+  streaks        Streak[]
+  forumPosts     ForumPost[]
+
+  // As client
+  clientConversations Conversation[]  @relation("client_conversations")
+  clientSubscriptions Subscription[]  @relation("client_subscriptions")
+  clientWorkoutPlans  WorkoutPlan[]   @relation("client_workout_plans")
+  clientMealPlans     MealPlan[]      @relation("client_meal_plans")
+  clientExerciseLogs  ExerciseLog[]
+  clientPayments      Payment[]       @relation("client_payments")
+
+  // As coach
+  coachConversations  Conversation[]  @relation("coach_conversations")
+  coachSubscriptions  Subscription[]  @relation("coach_subscriptions")
+  coachWorkoutPlans   WorkoutPlan[]   @relation("coach_workout_plans")
+  coachMealPlans      MealPlan[]      @relation("coach_meal_plans")
+  coachPricingPlans   PricingPlan[]
+  coachPayments       Payment[]       @relation("coach_payments")
+
+  sentMessages        Message[]
+
+  @@map("users")
+}
+
+// ── Client Profile ─────────────────────────────────────
+
+model ClientProfile {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @unique @map("user_id") @db.Uuid
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Fitness Goals (Step 2)
+  primaryGoal          String?  @map("primary_goal") @db.VarChar(50)
+  workoutTypes         String[] @map("workout_types")
+
+  // Body Metrics (Step 3)
+  currentWeight        Decimal? @map("current_weight") @db.Decimal(5, 1)
+  targetWeight         Decimal? @map("target_weight") @db.Decimal(5, 1)
+  currentBodyFat       Decimal? @map("current_body_fat") @db.Decimal(4, 1)
+  targetBodyFat        Decimal? @map("target_body_fat") @db.Decimal(4, 1)
+  heightFt             Int?     @map("height_ft")
+  heightIn             Int?     @map("height_in")
+  activityLevel        String?  @map("activity_level") @db.VarChar(20)
+
+  // Health & Restrictions (Step 4)
+  hasMedicalConditions Boolean  @default(false) @map("has_medical_conditions")
+  medicalConditions    String?  @map("medical_conditions")
+  hasInjuries          Boolean  @default(false) @map("has_injuries")
+  injuries             String?
+  hasFoodAllergies     Boolean  @default(false) @map("has_food_allergies")
+  foodAllergies        String?  @map("food_allergies")
+
+  // Workout Preferences (Step 5)
+  preferredDays        String[] @map("preferred_days")
+  preferredTimeFrom    String?  @map("preferred_time_from")
+  preferredTimeTo      String?  @map("preferred_time_to")
+
+  // Nutrition (Step 6)
+  dietaryPreference    String?  @map("dietary_preference") @db.VarChar(20)
+  avgCalorieIntake     Int?     @map("avg_calorie_intake")
+  avgWaterIntake       Int?     @map("avg_water_intake")
+
+  // Trainer (Step 7-8)
+  trainerCode          String?  @map("trainer_code") @db.VarChar(20)
+  assignedTrainerId    String?  @map("assigned_trainer_id") @db.Uuid
+  onboardingCompleted  Boolean  @default(false) @map("onboarding_completed")
+
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("client_profiles")
+}
+
+// ── Coach Profile ──────────────────────────────────────
+
+model CoachProfile {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trainerCode     String?  @unique @map("trainer_code") @db.VarChar(20)
+  bio             String?
+  specializations String[]
+  location        String?  @db.VarChar(100)
+  maxClients      Int      @default(50) @map("max_clients")
+  isVerified      Boolean  @default(false) @map("is_verified")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("coach_profiles")
+}
+
+// ── Pricing Plans ──────────────────────────────────────
+
+model PricingPlan {
+  id              String   @id @default(uuid()) @db.Uuid
+  coachId         String   @map("coach_id") @db.Uuid
+  coach           User     @relation(fields: [coachId], references: [id], onDelete: Cascade)
+  name            String   @db.VarChar(255)
+  description     String?
+  price           Decimal  @db.Decimal(10, 2)
+  billingPeriod   String   @default("monthly") @map("billing_period") @db.VarChar(20)
+  sessionsCount   Int?     @map("sessions_count")
+  pricePerSession Decimal? @map("price_per_session") @db.Decimal(10, 2)
+  features        String[]
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  subscriptions   Subscription[]
+
+  @@map("pricing_plans")
+}
+
+// ── Subscriptions ──────────────────────────────────────
+
+model Subscription {
+  id                    String    @id @default(uuid()) @db.Uuid
+  clientId              String    @map("client_id") @db.Uuid
+  client                User      @relation("client_subscriptions", fields: [clientId], references: [id])
+  coachId               String    @map("coach_id") @db.Uuid
+  coach                 User      @relation("coach_subscriptions", fields: [coachId], references: [id])
+  planId                String?   @map("plan_id") @db.Uuid
+  plan                  PricingPlan? @relation(fields: [planId], references: [id])
+  status                String    @default("pending") @db.VarChar(20)
+  stripeSubscriptionId  String?   @map("stripe_subscription_id") @db.VarChar(255)
+  startsAt              DateTime? @map("starts_at") @db.Timestamptz
+  expiresAt             DateTime? @map("expires_at") @db.Timestamptz
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  payments              Payment[]
+
+  @@map("subscriptions")
+}
+
+// ── Workout Plans ──────────────────────────────────────
+
+model WorkoutPlan {
+  id            String    @id @default(uuid()) @db.Uuid
+  coachId       String?   @map("coach_id") @db.Uuid
+  coach         User?     @relation("coach_workout_plans", fields: [coachId], references: [id])
+  clientId      String?   @map("client_id") @db.Uuid
+  client        User?     @relation("client_workout_plans", fields: [clientId], references: [id])
+  name          String    @db.VarChar(255)
+  description   String?
+  weekNumber    Int?      @map("week_number")
+  dayOfWeek     Int?      @map("day_of_week")
+  scheduledDate DateTime? @map("scheduled_date") @db.Date
+  workoutType   String?   @map("workout_type") @db.VarChar(20)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  exercises     Exercise[]
+
+  @@map("workout_plans")
+}
+
+model Exercise {
+  id            String   @id @default(uuid()) @db.Uuid
+  workoutPlanId String   @map("workout_plan_id") @db.Uuid
+  workoutPlan   WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  name          String   @db.VarChar(255)
+  sets          Int?
+  reps          String?  @db.VarChar(20)
+  durationMins  Int?     @map("duration_mins")
+  imageUrl      String?  @map("image_url")
+  orderIndex    Int      @default(0) @map("order_index")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  exerciseLogs  ExerciseLog[]
+
+  @@map("exercises")
+}
+
+model ExerciseLog {
+  id          String    @id @default(uuid()) @db.Uuid
+  exerciseId  String    @map("exercise_id") @db.Uuid
+  exercise    Exercise  @relation(fields: [exerciseId], references: [id])
+  clientId    String    @map("client_id") @db.Uuid
+  client      User      @relation(fields: [clientId], references: [id])
+  status      String    @default("not_started") @db.VarChar(20)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz
+  notes       String?
+
+  @@unique([exerciseId, clientId])
+  @@map("exercise_logs")
+}
+
+// ── Meal Plans ─────────────────────────────────────────
+
+model MealPlan {
+  id            String    @id @default(uuid()) @db.Uuid
+  coachId       String?   @map("coach_id") @db.Uuid
+  coach         User?     @relation("coach_meal_plans", fields: [coachId], references: [id])
+  clientId      String?   @map("client_id") @db.Uuid
+  client        User?     @relation("client_meal_plans", fields: [clientId], references: [id])
+  weekNumber    Int?      @map("week_number")
+  dayOfWeek     Int?      @map("day_of_week")
+  scheduledDate DateTime? @map("scheduled_date") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  meals         Meal[]
+
+  @@map("meal_plans")
+}
+
+model Meal {
+  id             String   @id @default(uuid()) @db.Uuid
+  mealPlanId     String   @map("meal_plan_id") @db.Uuid
+  mealPlan       MealPlan @relation(fields: [mealPlanId], references: [id], onDelete: Cascade)
+  mealNumber     Int      @map("meal_number")
+  name           String   @db.VarChar(255)
+  description    String?
+  notes          String?
+  timeFrom       String?  @map("time_from")
+  timeTo         String?  @map("time_to")
+  recipeBookUrl  String?  @map("recipe_book_url")
+  recipeVideoUrl String?  @map("recipe_video_url")
+  isCompleted    Boolean  @default(false) @map("is_completed")
+  orderIndex     Int      @default(0) @map("order_index")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("meals")
+}
+
+// ── Chat ───────────────────────────────────────────────
+
+model Conversation {
+  id            String    @id @default(uuid()) @db.Uuid
+  clientId      String    @map("client_id") @db.Uuid
+  client        User      @relation("client_conversations", fields: [clientId], references: [id])
+  coachId       String    @map("coach_id") @db.Uuid
+  coach         User      @relation("coach_conversations", fields: [coachId], references: [id])
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  messages      Message[]
+
+  @@unique([clientId, coachId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String   @map("sender_id") @db.Uuid
+  sender         User     @relation(fields: [senderId], references: [id])
+  content        String
+  messageType    String   @default("text") @map("message_type") @db.VarChar(20)
+  isRead         Boolean  @default(false) @map("is_read")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("messages")
+}
+
+// ── Daily Tracking ─────────────────────────────────────
+
+model DailyLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  user            User     @relation(fields: [userId], references: [id])
+  logDate         DateTime @map("log_date") @db.Date
+  steps           Int      @default(0)
+  caloriesConsumed Int     @default(0) @map("calories_consumed")
+  waterIntakeOz   Int      @default(0) @map("water_intake_oz")
+  wellnessLevel   String?  @map("wellness_level") @db.VarChar(20)
+  weight          Decimal? @db.Decimal(5, 1)
+  bodyFat         Decimal? @map("body_fat") @db.Decimal(4, 1)
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([userId, logDate])
+  @@map("daily_logs")
+}
+
+model ProgressPhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  photoUrl  String   @map("photo_url")
+  takenAt   DateTime @map("taken_at") @db.Date
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("progress_photos")
+}
+
+model Streak {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id])
+  weekStart     DateTime @map("week_start") @db.Date
+  daysCompleted Int      @default(0) @map("days_completed")
+  totalDays     Int      @default(7) @map("total_days")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("streaks")
+}
+
+// ── Community Forums ───────────────────────────────────
+
+model ForumPost {
+  id            String   @id @default(uuid()) @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  author        User     @relation(fields: [authorId], references: [id])
+  title         String   @db.VarChar(255)
+  content       String?
+  imageUrl      String?  @map("image_url")
+  category      String?  @db.VarChar(50)
+  likesCount    Int      @default(0) @map("likes_count")
+  commentsCount Int      @default(0) @map("comments_count")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("forum_posts")
+}
+
+// ── Payments ───────────────────────────────────────────
+
+model Payment {
+  id                String   @id @default(uuid()) @db.Uuid
+  subscriptionId    String?  @map("subscription_id") @db.Uuid
+  subscription      Subscription? @relation(fields: [subscriptionId], references: [id])
+  clientId          String   @map("client_id") @db.Uuid
+  client            User     @relation("client_payments", fields: [clientId], references: [id])
+  coachId           String   @map("coach_id") @db.Uuid
+  coach             User     @relation("coach_payments", fields: [coachId], references: [id])
+  amount            Decimal  @db.Decimal(10, 2)
+  currency          String   @default("USD") @db.VarChar(3)
+  status            String   @default("pending") @db.VarChar(20)
+  paymentMethod     String?  @map("payment_method") @db.VarChar(20)
+  stripePaymentId   String?  @map("stripe_payment_id") @db.VarChar(255)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("payments")
+}
